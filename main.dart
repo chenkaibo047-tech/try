@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:file_picker/file_picker.dart';
 
 void main() {
   runApp(MyJournalApp());
@@ -16,7 +17,7 @@ class MyJournalApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: '我的手账',
-      theme: ThemeData(primarySwatch: Colors.pink),
+      theme: ThemeData(primarySwatch: Colors.blue),
       home: const JournalPage(),
     );
   }
@@ -99,7 +100,7 @@ class JournalPageState extends State<JournalPage> {
   Future<void> _addNewEntry() async {
     TextEditingController textController = TextEditingController();
     Uint8List? imageBytes;
-    String? musicPath;
+    String? tempMusicPath;
 
     showDialog(
       context: context,
@@ -145,16 +146,21 @@ class JournalPageState extends State<JournalPage> {
                     children: [
                       ElevatedButton.icon(
                         onPressed: () async {
-                          setDialogState(() {
-                            musicPath =
-                                'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
-                          });
+                          final result = await FilePicker.pickFiles(
+                            type: FileType.audio,
+                          );
+                          if (result != null &&
+                              result.files.single.path != null) {
+                            setDialogState(() {
+                              tempMusicPath = result.files.single.path!;
+                            });
+                          }
                         },
                         icon: const Icon(Icons.music_note),
-                        label: const Text('示例音乐'),
+                        label: const Text('选择音乐'),
                       ),
-                      if (musicPath != null)
-                        const Icon(Icons.check_circle, color: Colors.green),
+                      if (tempMusicPath != null)
+                        Icon(Icons.check_circle, color: Colors.green),
                     ],
                   ),
                 ],
@@ -172,7 +178,7 @@ class JournalPageState extends State<JournalPage> {
                           JournalEntry(
                             text: textController.text,
                             imageBytes: imageBytes,
-                            musicPath: musicPath,
+                            musicPath: tempMusicPath,
                           ),
                         );
                       });
@@ -198,7 +204,11 @@ class JournalPageState extends State<JournalPage> {
       });
     } else {
       await _audioPlayer.stop();
-      await _audioPlayer.play(UrlSource(url));
+      if (url.startsWith('http')) {
+        await _audioPlayer.play(UrlSource(url));
+      } else {
+        await _audioPlayer.play(DeviceFileSource(url));
+      }
       setState(() {
         _currentlyPlayingMusicPath = url;
       });
@@ -220,42 +230,75 @@ class JournalPageState extends State<JournalPage> {
               itemCount: _entries.length,
               itemBuilder: (context, index) {
                 final entry = _entries[index];
-                return Card(
-                  margin: const EdgeInsets.all(8),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(entry.text, style: const TextStyle(fontSize: 16)),
-                        if (entry.imageBytes != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Image.memory(
-                              entry.imageBytes!,
-                              height: 150,
-                              fit: BoxFit.cover,
+                return GestureDetector(
+                  onLongPress: () {
+                    showDialog(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: Text('删除这条手账？'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: Text('取消'),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              setState(() {
+                                _entries.removeAt(index);
+                              });
+                              _saveEntries();
+                              Navigator.pop(context);
+                            },
+                            child: Text(
+                              '删除',
+                              style: TextStyle(color: Colors.red),
                             ),
                           ),
-                        if (entry.musicPath != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Row(
-                              children: [
-                                IconButton(
-                                  icon: Icon(
-                                    _currentlyPlayingMusicPath ==
-                                            entry.musicPath
-                                        ? Icons.stop
-                                        : Icons.play_arrow,
+                        ],
+                      ),
+                    );
+                  },
+                  child: Card(
+                    margin: const EdgeInsets.all(8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.text,
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                          if (entry.imageBytes != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Image.memory(
+                                entry.imageBytes!,
+                                height: 150,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                          if (entry.musicPath != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Row(
+                                children: [
+                                  IconButton(
+                                    icon: Icon(
+                                      _currentlyPlayingMusicPath ==
+                                              entry.musicPath
+                                          ? Icons.stop
+                                          : Icons.play_arrow,
+                                    ),
+                                    onPressed: () =>
+                                        _playMusic(entry.musicPath!),
                                   ),
-                                  onPressed: () => _playMusic(entry.musicPath!),
-                                ),
-                                const Text('背景音乐'),
-                              ],
+                                  const Text('背景音乐'),
+                                ],
+                              ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 );
